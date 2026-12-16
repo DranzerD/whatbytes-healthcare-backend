@@ -12,7 +12,17 @@ cd whatbytes-healthcare-backend
 cp .env.example .env
 ```
 
-In PowerShell, use `Copy-Item .env.example .env`. Generate a Django secret with `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Set `DJANGO_SECRET_KEY` and a separate `POSTGRES_PASSWORD` in `.env`.
+In PowerShell, use `Copy-Item .env.example .env`. Before the first start, run `python -c "import secrets; print(secrets.token_urlsafe(64))"` twice. Replace the two placeholders in `.env` with separate values.
+
+| Setting | Local configuration |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | First generated value. Django and SimpleJWT use this signing key. |
+| `POSTGRES_PASSWORD` | Second generated value. PostgreSQL initializes the role when it creates the volume. |
+| `POSTGRES_DB`, `POSTGRES_USER` | Use the example names for a new Compose database. |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | Compose connects to `db:5432`. These variables select the server for a native run. |
+| `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | Keep `false` and `localhost,127.0.0.1` for the local demo. |
+
+Shell variables take precedence over the corresponding file values. Keep the generated credentials in the ignored `.env` file.
 
 ```bash
 docker compose config --quiet
@@ -45,6 +55,13 @@ HTTP + JWT → Django URLs → DRF views, permissions, serializers → Django OR
 
 User 1 ── * Patient 1 ── * PatientDoctorMapping * ── 1 Doctor * ── 1 User
 ```
+
+| Entity | Stored fields besides the primary key |
+| --- | --- |
+| User | Display name, unique email, Django password hash, account flags and login metadata |
+| Patient | Creator, name, optional date of birth and gender, creation and update times |
+| Doctor | Creator, name, specialization, optional contact email, creation and update times |
+| Mapping | Patient, doctor, creation time. The patient–doctor pair is unique. |
 
 Each patient and doctor has one creator. Mappings inherit visibility from the patient. Every authenticated user can read the doctor directory and assign any directory doctor to their own patients. Doctor updates and deletions require the doctor creator. Foreign patients and mappings return the same 404 as missing rows. A denied write to a visible doctor returns 403.
 
@@ -101,11 +118,11 @@ Use the 15-minute access token in the Bearer header. Send `{"refresh":"<refresh-
 
 ## Validation and assumptions
 
-- Email identifies an account. Registration trims normal text, lowercases email, preserves password characters, and runs Django password validators. PostgreSQL protects case-insensitive uniqueness. Doctor email is optional contact data.
+- Email identifies an account. Registration and login validate the normalized lowercase address, up to 254 characters. Passwords preserve whitespace and have a 128-character limit. Registration applies Django's password validators. PostgreSQL enforces case-insensitive uniqueness.
 - Dates of birth use UTC as the reference date and accept `YYYY-MM-DD` or null. Output timestamps are UTC ISO 8601. Patient gender accepts `female`, `male`, `other`, `prefer_not_to_say`, and the empty string.
 - PUT replaces writable fields. Omitted optional patient fields reset to null or empty, and omitted doctor email resets to empty. Lists are plain arrays ordered by ID.
 - Mapping IDs in JSON must be positive integers within the signed 64-bit range. Foreign keys protect both references. A repeated pair returns 400, including when concurrent inserts race.
-- Explicit ownership and privilege fields return 400. Ordinary unknown and read-only fields are ignored. Standard JSON errors use field keys for invalid input and `detail` for request-level failures.
+- Registration and record writes reject ownership and privilege fields with 400. Ordinary unknown and read-only fields are ignored. Invalid fields return 400. Incorrect credentials or an invalid bearer token return 401. Unsupported methods return 405 and non-JSON writes return 415.
 
 The demo uses synthetic data. Endpoint lists are unpaginated and refresh revocation is outside the current scope. A remote deployment would need HTTPS and a production application server.
 
@@ -116,6 +133,7 @@ Import [the Postman collection](postman/healthcare.postman_collection.json) and 
 ```bash
 docker compose exec web python manage.py check
 docker compose exec web python manage.py showmigrations
+docker compose exec web python manage.py migrate --check
 docker compose exec web python manage.py makemigrations --check --dry-run
 docker compose exec web python -m pip check
 docker compose run --rm web pytest -q
@@ -123,4 +141,4 @@ docker compose run --rm web python manage.py spectacular --file /tmp/schema.yml 
 npx --yes newman@6.2.3 run postman/healthcare.postman_collection.json
 ```
 
-Run `python -m pytest -q` in the native virtual environment for the same PostgreSQL suite. See [verification results](docs/TEST_REPORT.md) and [interview notes](docs/INTERVIEW_NOTES.md).
+The Newman command requires Node.js and npm. Run `python -m pytest -q` in the native virtual environment for the same PostgreSQL suite. See the [final audit and verification results](docs/FINAL_AUDIT_REPORT.md) and [interview notes](docs/INTERVIEW_NOTES.md).

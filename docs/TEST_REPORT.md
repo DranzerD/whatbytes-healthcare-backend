@@ -1,5 +1,7 @@
 # Verification report
 
+This records the initial implementation run. See the [independent audit](FINAL_AUDIT_REPORT.md) for the current test counts and regression results.
+
 Executed December 16, 2026 on Windows x64 with Python 3.12.16, native PostgreSQL 16.11, Node.js 22.14.0, and Newman 6.2.3. The Python environment was checked against the [runtime](../requirements.txt) and [development](../requirements-dev.txt) pins. Tests used PostgreSQL in a temporary Django test database.
 
 ## Native and client results

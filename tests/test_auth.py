@@ -81,8 +81,10 @@ def test_login_normalizes_email_and_preserves_password(client, registration, pas
     assert set(tokens) == {"access", "refresh"}
     access = AccessToken(tokens["access"])
     refresh = RefreshToken(tokens["refresh"])
-    assert access["token_type"] == "access" and access["exp"] - access["iat"] == 15 * 60
-    assert refresh["token_type"] == "refresh" and refresh["exp"] - refresh["iat"] == 7 * 86400
+    # SimpleJWT anchors both expirations to creation of the refresh token.
+    issued = refresh["iat"]
+    assert access["token_type"] == "access" and access["exp"] - issued == 15 * 60
+    assert refresh["token_type"] == "refresh" and refresh["exp"] - issued == 7 * 86400
     for token in (access, refresh):
         assert set(token.payload) == {"user_id", "jti", "iat", "exp", "token_type"}
     credentials["password"] = password.strip()
