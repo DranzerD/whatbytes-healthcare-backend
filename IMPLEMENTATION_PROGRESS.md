@@ -13,8 +13,9 @@
 | Independent audit | Baseline 131 passed. New tests reproduced a normalized email overflow and invalid credential status mismatch. Corrected validation, added concurrent registration and mapping query tests. |
 | Targeted rerun | Six focused tests passed, including normalized email length, concurrent registration, JWT claims and query counts. Compose now supplies matching database settings to both services. |
 | Clean setup | Fresh clone of `0219098` started on the documented port. 45 Newman and 40 independent HTTP requests passed. SQL counts after cleanup were 4 accounts and 0 patients, doctors, or mappings. |
-| Remaining | Final suites and audit report. The first expanded native run had a timing-sensitive JWT assertion. The corrected assertion uses the refresh issue time for both expirations. All six focused checks passed again. |
+| Final suites | At `f938f18`, 135 passed on native PostgreSQL and 135 passed in Compose. Django, migration, dependency, and OpenAPI checks passed. The JWT test now uses the refresh issue time for both expiration checks. |
+| Final audit | Report complete. Ready for submission with no P0 or P1 issues in assignment scope. |
 
 The ignored workspace-local database uses PostgreSQL on port 55432. Start it with `.local\pgsql\bin\postgres.exe -D .local\pgdata -p 55432 -h 127.0.0.1` in a dedicated terminal for a native session. The ignored `.env` configures the native workflow. Docker Desktop required access outside the sandbox to reach its Linux engine pipe. The temporary Compose verification project used port 8001 and was stopped with its volume preserved.
 
-See [README.md](README.md) for setup and [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the commands and evidence.
+See [README.md](README.md) for setup and [docs/FINAL_AUDIT_REPORT.md](docs/FINAL_AUDIT_REPORT.md) for the compliance matrix and independent verification.
