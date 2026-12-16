@@ -38,6 +38,9 @@ def test_public_schema_has_exact_operations_and_security(client):
     schemes = schema["components"]["securitySchemes"]
     assert schemes["jwtAuth"]["scheme"] == "bearer"
     components = schema["components"]["schemas"]
+    for name in ("RegistrationRequest", "LoginRequest"):
+        email = components[name]["properties"]["email"]
+        assert email["format"] == "email" and email["maxLength"] == 254
     assert "password" in components["RegistrationRequest"]["properties"]
     assert "password" not in components["Registration"]["properties"]
     assert "password" not in components["TokenPairResponse"]["properties"]

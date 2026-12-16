@@ -10,6 +10,8 @@ htmlcov/
 .env.*
 !.env.example
 *.log
+*.pem
+*.key
 *.sqlite3
 .idea/
 .vscode/

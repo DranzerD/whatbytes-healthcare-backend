@@ -48,6 +48,35 @@ def test_database_rejects_dangling_foreign_key(patients):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_concurrent_registration_handles_case_insensitive_conflict(monkeypatch, password):
+    barrier = Barrier(2, timeout=15)
+    create_user = User.objects.create_user
+
+    def simultaneous_create(**fields):
+        barrier.wait()
+        return create_user(**fields)
+
+    monkeypatch.setattr(User.objects, "create_user", simultaneous_create)
+
+    def register(email):
+        try:
+            return APIClient().post(
+                reverse("accounts:register"),
+                {"name": "Demo", "email": email, "password": password},
+                format="json",
+            )
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(register, ["Demo@Example.test", "demo@example.test"]))
+
+    assert sorted(result.status_code for result in results) == [201, 400]
+    assert "email" in next(result for result in results if result.status_code == 400).json()
+    assert User.objects.get().email == "demo@example.test"
+
+
+@pytest.mark.django_db(transaction=True)
 def test_concurrent_duplicate_mapping_is_one_success_and_one_validation_error(
     users, patients, doctors, monkeypatch,
 ):

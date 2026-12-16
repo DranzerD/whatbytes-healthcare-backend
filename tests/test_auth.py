@@ -54,6 +54,23 @@ def test_duplicate_email(client, users, password, email):
     assert User.objects.count() == 2
 
 
+def test_email_length_checked_after_lowercasing(client, registration):
+    # Each uppercase dotted I expands to two code points when lowercased.
+    email = "a" * 63 + "@" + ("b" * 60 + ".") * 2 + "c" * 58 + "." + "\u0130" * 4 + ".test"
+    assert len(email) == 254 and len(email.lower()) > 254
+    response = client.post(REGISTER, {**registration, "email": email}, format="json")
+    assert response.status_code == 400 and "email" in response.json()
+    assert not User.objects.exists()
+
+
+def test_auth_rejects_invalid_input_before_credential_checks(client, password):
+    for email in (123, "invalid", "x" * 255 + "@example.test"):
+        response = client.post(LOGIN, {"email": email, "password": password}, format="json")
+        assert response.status_code == 400 and "email" in response.json()
+    response = client.post(REFRESH, {"refresh": 123}, format="json")
+    assert response.status_code == 400 and "refresh" in response.json()
+
+
 def test_login_normalizes_email_and_preserves_password(client, registration, password):
     assert client.post(REGISTER, registration, format="json").status_code == 201
     client.credentials(HTTP_AUTHORIZATION="Bearer stale-token")
@@ -62,8 +79,12 @@ def test_login_normalizes_email_and_preserves_password(client, registration, pas
     assert response.status_code == 200
     tokens = response.json()
     assert set(tokens) == {"access", "refresh"}
-    assert AccessToken(tokens["access"])["token_type"] == "access"
-    assert RefreshToken(tokens["refresh"])["token_type"] == "refresh"
+    access = AccessToken(tokens["access"])
+    refresh = RefreshToken(tokens["refresh"])
+    assert access["token_type"] == "access" and access["exp"] - access["iat"] == 15 * 60
+    assert refresh["token_type"] == "refresh" and refresh["exp"] - refresh["iat"] == 7 * 86400
+    for token in (access, refresh):
+        assert set(token.payload) == {"user_id", "jti", "iat", "exp", "token_type"}
     credentials["password"] = password.strip()
     assert client.post(LOGIN, credentials, format="json").status_code == 401
 
@@ -97,6 +118,8 @@ def test_refresh_issues_access_token(client, users, password):
     assert refreshed.status_code == 200
     assert set(refreshed.json()) == {"access"}
     assert AccessToken(refreshed.json()["access"])["user_id"] == str(users[0].pk)
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {refreshed.json()['access']}")
+    assert client.get(reverse("patients:list")).status_code == 200
 
 
 @pytest.mark.parametrize("kind", ["absent", "malformed", "expired", "wrong-type", "tampered"])

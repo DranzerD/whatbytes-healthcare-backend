@@ -1,6 +1,7 @@
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models.functions import Lower
 from psycopg.errors import UniqueViolation
 from rest_framework import exceptions, serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
@@ -12,9 +13,15 @@ from .models import User
 DUPLICATE_EMAIL = "An account with this email already exists."
 
 
+class AccountEmailField(serializers.EmailField):
+    def to_internal_value(self, data):
+        # Validate the length and format of the exact value stored in PostgreSQL.
+        return User.objects.normalize_email(super().to_internal_value(data))
+
+
 class RegistrationSerializer(RejectProtectedFieldsMixin, serializers.ModelSerializer):
     name = TextField(max_length=150)
-    email = serializers.EmailField(max_length=254)
+    email = AccountEmailField(max_length=254)
     password = TextField(max_length=128, write_only=True, trim_whitespace=False)
 
     class Meta:
@@ -22,8 +29,8 @@ class RegistrationSerializer(RejectProtectedFieldsMixin, serializers.ModelSerial
         fields = ("id", "name", "email", "password")
 
     def validate_email(self, email):
-        email = User.objects.normalize_email(email)
-        if User.objects.filter(email__iexact=email).exists():
+        users = User.objects.alias(normalized_email=Lower("email"))
+        if users.filter(normalized_email=email).exists():
             raise serializers.ValidationError(DUPLICATE_EMAIL)
         return email
 
@@ -53,16 +60,15 @@ class RegistrationSerializer(RejectProtectedFieldsMixin, serializers.ModelSerial
 class LoginSerializer(TokenObtainPairSerializer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["email"] = AccountEmailField(max_length=254, write_only=True)
         self.fields["password"] = TextField(
             max_length=128, write_only=True, trim_whitespace=False
         )
 
-    def validate(self, attrs):
-        attrs["email"] = User.objects.normalize_email(attrs["email"])
-        return super().validate(attrs)
-
 
 class RefreshSerializer(TokenRefreshSerializer):
+    refresh = TextField(write_only=True)
+
     def validate(self, attrs):
         try:
             return super().validate(attrs)

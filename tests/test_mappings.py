@@ -12,6 +12,18 @@ def mapping_url(pk):
     return reverse("mappings:detail", args=[pk])
 
 
+def test_nested_doctors_have_constant_query_count(clients, patients, doctors, django_assert_num_queries):
+    for doctor in doctors:
+        PatientDoctorMapping.objects.create(patient=patients[0], doctor=doctor)
+
+    # A JWT user lookup and one joined mapping query. Detail also checks patient ownership.
+    for url, count in [(LIST, 2), (mapping_url(patients[0].pk), 3)]:
+        with django_assert_num_queries(count):
+            response = clients[0].get(url)
+        assert response.status_code == 200
+        assert [item["doctor_details"]["id"] for item in response.json()] == [d.pk for d in doctors]
+
+
 def test_mapping_creates_many_to_many_and_scopes_lists(clients, patients, doctors):
     a, b = clients
     pa, pb = patients
