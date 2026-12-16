@@ -3,11 +3,15 @@
 | Phase | Status |
 | --- | --- |
 | Inspect | Empty Windows workspace, local Git initialized. Compose CLI available. Docker Linux engine initially unavailable. |
-| Foundation | Exact pins, four initial migrations, environment validation, and Compose config complete. Django check, pip check, migration application and drift check passed on Windows with Python 3.12.16 and native PostgreSQL 16.11. |
-| Authentication | Registration, normalized email, password validators, JWT login/refresh, and inactive/deleted-user checks complete. 32 auth tests passed. |
-| Patients and doctors | Private patient CRUD and shared doctor directory with owner-only writes complete. Full PUT and cascade verified. 39 targeted tests passed. |
-| Mappings | Owner-scoped assignment, GET by patient ID, DELETE by mapping ID, and database conflict handling complete. 33 targeted tests passed, including concurrent duplicate insertion and concurrent doctor removal. |
-| Security and API docs | 27 targeted tests passed. OpenAPI validated with warnings treated as errors. The collection passed its v2.1 JSON Schema and Newman passed 45 requests over native HTTP. |
-| Remaining | Full native test results, isolated Compose verification, and reviewer handoff. |
+| Foundation | `05d6fca` supplies exact pins, environment validation, Compose, and four initial migrations. |
+| Authentication | `1d9181a` implements registration and JWT login/refresh. 32 auth tests passed. |
+| Patients and doctors | `2314cc9` implements private patient CRUD and the shared doctor directory with owner-only writes. 39 targeted tests passed. |
+| Mappings | `cb6281f` adds assignment, GET by patient ID, DELETE by mapping ID, and database conflict handling. 33 targeted tests passed, including duplicate insertion and reference deletion races. |
+| Security and API docs | `77c795e` adds security tests, OpenAPI and Postman. 27 targeted tests passed, and schema and collection validation passed. |
+| Full native verification | 131 tests and 45 Newman requests passed. Django, dependencies and migrations passed on Python 3.12.16 with PostgreSQL 16.11. |
+| Full Compose verification | Fresh PostgreSQL 16.16 stack passed all 131 tests and 45 Newman requests. Schema and dependency checks passed. A patient persisted across a database restart. |
+| Remaining | No unresolved implementation or verification issues. Optional CI, throttling, and linting are outside this delivery. |
 
-The ignored workspace-local database uses PostgreSQL on port 55432. If its process is stopped, run `.local\pgsql\bin\postgres.exe -D .local\pgdata -p 55432 -h 127.0.0.1` in a dedicated terminal. The ignored `.env` configures the native workflow. Docker Compose config passed, but container startup failed because the Docker Linux engine pipe was unavailable.
+The ignored workspace-local database uses PostgreSQL on port 55432. Start it with `.local\pgsql\bin\postgres.exe -D .local\pgdata -p 55432 -h 127.0.0.1` in a dedicated terminal for a native session. The ignored `.env` configures the native workflow. Docker Desktop required access outside the sandbox to reach its Linux engine pipe. The temporary Compose verification project used port 8001 and was stopped with its volume preserved.
+
+See [README.md](README.md) for setup and [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the commands and evidence.
