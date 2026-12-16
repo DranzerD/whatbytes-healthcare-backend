@@ -4,6 +4,9 @@ from django.contrib.auth.hashers import make_password
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
+from doctors.models import Doctor
+from patients.models import Patient
+
 
 @pytest.fixture(scope="session")
 def password():
@@ -35,3 +38,18 @@ def clients(users):
     for api, user in zip(authenticated, users):
         api.credentials(HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}")
     return authenticated
+
+
+@pytest.fixture
+def patients(users):
+    return [Patient.objects.create(created_by=user, name="Demo patient") for user in users]
+
+
+@pytest.fixture
+def doctors(users):
+    return [
+        Doctor.objects.create(
+            created_by=user, name="Demo doctor", specialization="General", email="doc@example.test"
+        )
+        for user in users
+    ]
