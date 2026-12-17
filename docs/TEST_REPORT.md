@@ -1,10 +1,63 @@
 # Verification report
 
-This records the initial implementation run. See the [independent audit](FINAL_AUDIT_REPORT.md) for the current test counts and regression results.
+## Current assignment verification
+
+On December 17, 2026, the application at `1d151d6` passed all 16 required API operations in a fresh Docker Compose project with its own PostgreSQL volume. The run used Docker Engine 29.9.2, Compose 5.6.1, Python 3.12.16, Django 5.2.20, DRF 3.18.3, PostgreSQL 16.16, SimpleJWT 5.5.1, and Newman 6.2.3.
+
+| Assignment requirement | Verified behavior |
+| --- | --- |
+| Django, DRF, Django ORM, and PostgreSQL | The stack started from an empty database, applied all four application migrations, and passed the PostgreSQL backend and constraint tests. |
+| Registration and JWT authentication | Registration requires name, email, and password. Passwords are hashed and email is normalized. Login returns access and refresh tokens. All 14 protected operations reject missing credentials. |
+| Patients, doctors, and mappings | Patients and mappings are scoped to the patient creator. Doctor reads are shared among authenticated users and writes require the doctor creator. Assignment pairs are unique and related records are cleaned up on deletion. |
+| Validation and errors | Tests cover malformed input, duplicate email and assignments, rejected ownership and privilege fields, missing records, and cross-account requests. |
+| Environment-based configuration | The fresh stack started with its own generated signing key and database password. The local environment file is excluded from Git. |
+| API-client testing | Newman ran all five Postman folders against the live stack using two synthetic accounts. All 45 requests and 45 assertions passed. |
+
+### Required API operations
+
+Every operation below passed the PostgreSQL suite and was exercised by Newman over HTTP. The OpenAPI schema also covers the additional token refresh endpoint.
+
+| Method | Path | Success | Automated evidence |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register/` | 201 | [Authentication tests](../tests/test_auth.py) |
+| POST | `/api/auth/login/` | 200 | [Authentication tests](../tests/test_auth.py) |
+| POST | `/api/patients/` | 201 | [Patient tests](../tests/test_patients.py) |
+| GET | `/api/patients/` | 200 | [Patient tests](../tests/test_patients.py) |
+| GET | `/api/patients/<id>/` | 200 | [Patient tests](../tests/test_patients.py) |
+| PUT | `/api/patients/<id>/` | 200 | [Patient tests](../tests/test_patients.py) |
+| DELETE | `/api/patients/<id>/` | 204 | [Patient tests](../tests/test_patients.py) |
+| POST | `/api/doctors/` | 201 | [Doctor tests](../tests/test_doctors.py) |
+| GET | `/api/doctors/` | 200 | [Doctor tests](../tests/test_doctors.py) |
+| GET | `/api/doctors/<id>/` | 200 | [Doctor tests](../tests/test_doctors.py) |
+| PUT | `/api/doctors/<id>/` | 200 | [Doctor tests](../tests/test_doctors.py) |
+| DELETE | `/api/doctors/<id>/` | 204 | [Doctor tests](../tests/test_doctors.py) |
+| POST | `/api/mappings/` | 201 | [Mapping tests](../tests/test_mappings.py) |
+| GET | `/api/mappings/` | 200 | [Mapping tests](../tests/test_mappings.py) |
+| GET | `/api/mappings/<patient_id>/` | 200 | [Mapping tests](../tests/test_mappings.py) |
+| DELETE | `/api/mappings/<mapping_id>/` | 204 | [Mapping tests](../tests/test_mappings.py) |
+
+### Checks executed
+
+| Check | Result |
+| --- | --- |
+| `docker compose config --quiet`, `up --build -d --wait`, and `ps` | Configuration and startup passed. PostgreSQL was healthy and only the API port was published to loopback. |
+| `manage.py check`, `showmigrations`, `migrate --check`, and `makemigrations --check --dry-run` | No system issues, all migrations applied, and no model drift. |
+| `python -m pip check` | No broken requirements. |
+| `docker compose run --rm -T web pytest -q` | **135 passed, 0 failed, 0 skipped** in 8.18 seconds on PostgreSQL. |
+| `.venv\Scripts\python.exe -m pytest -q` | **135 passed, 0 failed, 0 skipped** in 25.55 seconds on Windows with a separate PostgreSQL 16.11 instance. |
+| `manage.py spectacular --validate --fail-on-warn` | OpenAPI validation passed. Swagger, its bundled JavaScript, and the live schema each returned 200. |
+| Postman Collection v2.1 schema and Newman 6.2.3 | Collection validated and **45 assertions passed across 45 HTTP requests**. The collection export contains no populated token or password values. |
+| Persistence after `docker compose restart db` | A separate HTTP workflow retrieved the same patient ID and name after PostgreSQL restarted, then deleted the record with 204. |
+
+The verification project used port 18081 to keep it separate from the default local stack. The [README](../README.md) documents the default setup on port 8000. The API-client run used Newman.
+
+## Initial implementation run
+
+See the [independent audit](FINAL_AUDIT_REPORT.md) for the intervening regression fixes and checks.
 
 Executed December 16, 2026 on Windows x64 with Python 3.12.16, native PostgreSQL 16.11, Node.js 22.14.0, and Newman 6.2.3. The Python environment was checked against the [runtime](../requirements.txt) and [development](../requirements-dev.txt) pins. Tests used PostgreSQL in a temporary Django test database.
 
-## Native and client results
+### Native and client results
 
 | Command or check | Observed result |
 | --- | --- |
@@ -24,7 +77,7 @@ Executed December 16, 2026 on Windows x64 with Python 3.12.16, native PostgreSQL
 
 The Postman GUI was not used. Newman imported and ran the exported collection. The test database and HTTP demo database were separate.
 
-## Compose
+### Compose
 
 Docker Engine 29.9.2 and Compose v5.6.1 ran an isolated project with Python 3.12.16 and PostgreSQL 16.16. The verification project changed only the host port to 8001 so it could run alongside the native server.
 
@@ -38,18 +91,5 @@ Docker Engine 29.9.2 and Compose v5.6.1 ran an isolated project with Python 3.12
 | `docker compose run --rm web python manage.py spectacular --file /tmp/schema.yml --validate --fail-on-warn` | Valid OpenAPI. No warnings or errors. |
 | Live Newman and documentation checks on port 8001 | **45 HTTP requests and 45 assertions passed**. Swagger HTML, bundled JavaScript, and the schema each returned HTTP 200. |
 | Non-destructive database restart | A synthetic patient was retrieved with the same ID and name after restarting PostgreSQL. The record was then deleted with 204, and `docker compose down` stopped the project while preserving the volume. |
-
-## Required operation traceability
-
-Each group below passed the PostgreSQL suite and was exercised by the live Newman run.
-
-| Required operations | Automated evidence |
-| --- | --- |
-| 1–2. POST register and login | [Authentication tests](../tests/test_auth.py) verify normalized identity, password hashing, duplicate rejection, and real access/refresh tokens. |
-| 3–7. Patient POST, list GET, detail GET, PUT, DELETE | [Patient tests](../tests/test_patients.py) verify ownership, validation, full update, and assignment cleanup. |
-| 8–12. Doctor POST, list GET, detail GET, PUT, DELETE | [Doctor tests](../tests/test_doctors.py) verify global reads, creator-only writes, and cross-account assignment cleanup. |
-| 13–16. Mapping POST, list GET, patient assignments GET, mapping DELETE | [Mapping tests](../tests/test_mappings.py) verify nested responses, scoping, conflicts, and deliberate patient/mapping ID collisions. |
-| All 14 protected operations | [Security tests](../tests/test_security.py) verify 401 without credentials and account isolation with login-issued JWTs. |
-| All 16 operations and refresh | [Schema tests](../tests/test_schema.py) verify methods, paths, response shapes, and bearer requirements. |
 
 Source review included tracked and untracked project files. Untracked environment files, local PostgreSQL data, and the virtual environment were excluded from Git. The source scan found none of the generated local secrets, JWTs, or private keys.
